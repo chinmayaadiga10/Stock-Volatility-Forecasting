@@ -1,0 +1,81 @@
+{
+  "ticker": "HDFCBANK.NS",
+  "lookback_window": 30,
+  "forecast_horizon": 5,
+  "num_features": 22,
+  "feature_names": [
+    "Log_Return",
+    "Return_Lag_1",
+    "Return_Lag_2",
+    "Return_Lag_3",
+    "Return_Lag_4",
+    "Return_Lag_5",
+    "Abs_Return",
+    "Abs_Return_Lag_1",
+    "Squared_Return",
+    "Squared_Return_Lag_1",
+    "Hist_Vol_5d",
+    "Hist_Vol_10d",
+    "Hist_Vol_20d",
+    "Hist_Vol_30d",
+    "Parkinson_Vol_10d",
+    "HL_Range_Ratio",
+    "OC_Return",
+    "Close_to_SMA10",
+    "Close_to_SMA30",
+    "Volume_Pct_Change",
+    "Volume_to_SMA20",
+    "Log_Volume"
+  ],
+  "scaler_path": "models/scalers/HDFCBANK.NS_scaler.joblib",
+  "npz_path": "data/sequences/HDFCBANK.NS_sequences.npz",
+  "partitions": {
+    "train": {
+      "num_samples": 2028,
+      "shape_X": [
+        2028,
+        30,
+        22
+      ],
+      "shape_y": [
+        2028
+      ],
+      "forecast_origin_start": "2015-02-12",
+      "forecast_origin_end": "2023-05-03",
+      "target_return_start": "2015-02-13",
+      "target_return_end": "2023-05-10"
+    },
+    "purge_1_samples": 5,
+    "val": {
+      "num_samples": 430,
+      "shape_X": [
+        430,
+        30,
+        22
+      ],
+      "shape_y": [
+        430
+      ],
+      "forecast_origin_start": "2023-05-11",
+      "forecast_origin_end": "2025-02-03",
+      "target_return_start": "2023-05-12",
+      "target_return_end": "2025-02-10"
+    },
+    "purge_2_samples": 5,
+    "test": {
+      "num_samples": 430,
+      "shape_X": [
+        430,
+        30,
+        22
+      ],
+      "shape_y": [
+        430
+      ],
+      "forecast_origin_start": "2025-02-11",
+      "forecast_origin_end": "2026-11-09",
+      "target_return_start": "2025-02-12",
+      "target_return_end": "2026-11-17"
+    }
+  }
+}
