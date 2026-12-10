@@ -1,0 +1,15 @@
+# Google Colab Training Environment Dependencies
+# Stock Market Volatility Forecasting Using Deep Learning (LSTM, GRU, Transformer)
+#
+# Note: Google Colab pre-installs torch, numpy, pandas, scikit-learn, and matplotlib.
+# Pin/verify compatible versions below if running in a fresh Colab runtime.
+# Do NOT install this file on the local macOS Python 3.14 environment.
+
+torch>=2.1.0
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.3.0
+joblib>=1.3.0
+matplotlib>=3.8.0
+seaborn>=0.13.0
+scipy>=1.11.0
