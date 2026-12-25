@@ -16,6 +16,7 @@ import tempfile
 import types
 import unittest
 from unittest.mock import MagicMock, patch
+from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
