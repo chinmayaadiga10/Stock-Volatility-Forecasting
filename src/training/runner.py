@@ -1,17 +1,19 @@
 """Experiment runner for training LSTM, GRU, and Transformer models across NSE stocks."""
 
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Union
+import uuid
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.features import TICKERS
-from src.training.engine import TrainingConfig, train_experiment
+from src.training.engine import TrainingConfig, _atomic_write_json, train_experiment
 
 DEFAULT_MODELS: List[str] = ["lstm", "gru", "transformer"]
 
@@ -26,8 +28,9 @@ def run_single_experiment(
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """Run a single (ticker, model_name) training experiment with failure isolation."""
+    run_id = uuid.uuid4().hex[:12]
     if verbose:
-        print(f"\n=== Starting Experiment: {ticker} | {model_name.upper()} ===")
+        print(f"\n=== Starting Experiment: {ticker} | {model_name.upper()} (run_id={run_id}) ===")
     try:
         result = train_experiment(
             ticker=ticker,
@@ -37,16 +40,59 @@ def run_single_experiment(
             checkpoints_dir=checkpoints_dir,
             histories_dir=histories_dir,
             verbose=verbose,
+            run_id=run_id,
         )
         return result
     except Exception as exc:
-        print(f"[FAILED] {ticker} | {model_name}: {type(exc).__name__}: {exc}")
-        return {
+        orig_error = f"{type(exc).__name__}: {exc}"
+        failure_timestamp = datetime.now(timezone.utc).isoformat()
+        print(f"[FAILED] {ticker} | {model_name} (run_id={run_id}): {orig_error}")
+        model_key = model_name.strip().lower() if isinstance(model_name, str) else str(model_name)
+        hist_dir = Path(histories_dir)
+        status_path = hist_dir / f"{ticker}_{model_key}_status.json"
+
+        latest_successful_run: Optional[Dict[str, Any]] = None
+        if status_path.exists():
+            try:
+                prev_status = json.loads(status_path.read_text(encoding="utf-8"))
+                if isinstance(prev_status, dict):
+                    if isinstance(prev_status.get("latest_successful_run"), dict):
+                        latest_successful_run = prev_status["latest_successful_run"]
+                    elif prev_status.get("status") == "completed" and prev_status.get("run_id"):
+                        latest_successful_run = {
+                            "run_id": prev_status["run_id"],
+                            "timestamp_utc": prev_status.get("timestamp_utc"),
+                            "checkpoint_path": prev_status.get("checkpoint_path"),
+                        }
+            except Exception:
+                latest_successful_run = None
+
+        failure_record: Dict[str, Any] = {
             "status": "failed",
+            "run_id": run_id,
+            "timestamp_utc": failure_timestamp,
             "ticker": ticker,
-            "model_name": model_name.strip().lower() if isinstance(model_name, str) else str(model_name),
-            "error": f"{type(exc).__name__}: {exc}",
+            "model_name": model_key,
+            "error": orig_error,
+            "latest_attempt": {
+                "status": "failed",
+                "run_id": run_id,
+                "timestamp_utc": failure_timestamp,
+                "error": orig_error,
+            },
+            "latest_successful_run": latest_successful_run,
+            "note": "Previous completed artifacts (if any) were preserved and do not belong to this failed run.",
         }
+        try:
+            _atomic_write_json(status_path, failure_record)
+        except Exception as status_exc:
+            status_error = f"{type(status_exc).__name__}: {status_exc}"
+            failure_record["status_write_error"] = status_error
+            print(
+                f"[WARNING] Failed to write failure status to {status_path} "
+                f"for run_id={run_id}: {status_error}"
+            )
+        return failure_record
 
 
 def run_ticker_experiments(
@@ -110,8 +156,7 @@ def run_all_experiments(
     hist_dir = Path(histories_dir)
     hist_dir.mkdir(parents=True, exist_ok=True)
     summary_path = hist_dir / "run_summary.json"
-    with open(summary_path, "w") as f:
-        json.dump(all_results, f, indent=2)
+    _atomic_write_json(summary_path, all_results)
 
     completed = sum(1 for r in all_results if r.get("status") == "completed")
     failed = sum(1 for r in all_results if r.get("status") == "failed")
