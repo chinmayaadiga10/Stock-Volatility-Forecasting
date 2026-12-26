@@ -58,38 +58,60 @@ class TrainingConfig:
 
 
 class EarlyStopping:
-    """Tracks validation loss and triggers stopping when improvement stalls."""
+    """Tracks the absolute best validation loss and controls stopping patience."""
 
     def __init__(self, patience: int = 15, min_delta: float = 0.00001) -> None:
         if patience < 1:
             raise ValueError("patience must be >= 1")
         if min_delta < 0.0:
             raise ValueError("min_delta must be >= 0.0")
+
         self.patience = patience
         self.min_delta = min_delta
+
+        # Absolute best: used for checkpoint selection and reporting.
         self.best_loss: float = float("inf")
         self.best_epoch: int = 0
+
+        # Significant best: used only to determine patience resets.
+        self.best_significant_loss: float = float("inf")
+
         self.counter: int = 0
         self.should_stop: bool = False
 
     def step(self, val_loss: float, epoch: int) -> bool:
-        """Update state with current validation loss; return True if improved."""
+        """
+        Update early-stopping state.
+
+        Returns True whenever a new absolute best validation loss is found.
+        Patience resets only when improvement reaches min_delta.
+        """
         if not math.isfinite(val_loss):
             self.counter += 1
             if self.counter >= self.patience:
                 self.should_stop = True
             return False
 
-        if val_loss < self.best_loss - self.min_delta:
+        absolute_improvement = val_loss < self.best_loss
+
+        if absolute_improvement:
             self.best_loss = float(val_loss)
             self.best_epoch = int(epoch)
-            self.counter = 0
-            return True
 
-        self.counter += 1
+        significant_improvement = (
+            val_loss < self.best_significant_loss - self.min_delta
+        )
+
+        if significant_improvement:
+            self.best_significant_loss = float(val_loss)
+            self.counter = 0
+        else:
+            self.counter += 1
+
         if self.counter >= self.patience:
             self.should_stop = True
-        return False
+
+        return absolute_improvement
 
 
 def train_one_epoch(

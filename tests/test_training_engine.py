@@ -79,21 +79,33 @@ class TestTrainingEngine(unittest.TestCase):
         self.assertEqual(cfg.seed, 42)
 
     def test_early_stopping_logic(self):
-        """Verify EarlyStopping tracks best epoch and triggers after patience epochs."""
+        """Verify absolute best tracking and min_delta-based patience."""
         es = EarlyStopping(patience=3, min_delta=0.001)
+
         self.assertTrue(es.step(0.50, epoch=1))
         self.assertEqual(es.best_epoch, 1)
+        self.assertAlmostEqual(es.best_loss, 0.50)
         self.assertFalse(es.should_stop)
 
-        # Insufficient improvement (< min_delta)
-        self.assertFalse(es.step(0.4995, epoch=2))
+        # Small improvement: update absolute best, but do not reset patience.
+        self.assertTrue(es.step(0.4995, epoch=2))
+        self.assertEqual(es.best_epoch, 2)
+        self.assertAlmostEqual(es.best_loss, 0.4995)
+        self.assertEqual(es.counter, 1)
         self.assertFalse(es.should_stop)
+
+        # No improvement: patience continues.
         self.assertFalse(es.step(0.51, epoch=3))
+        self.assertEqual(es.counter, 2)
         self.assertFalse(es.should_stop)
+
+        # Third consecutive insignificant epoch triggers stopping.
         self.assertFalse(es.step(0.52, epoch=4))
         self.assertTrue(es.should_stop)
-        self.assertEqual(es.best_epoch, 1)
-        self.assertAlmostEqual(es.best_loss, 0.50)
+
+        # The absolute best remains correctly tracked.
+        self.assertEqual(es.best_epoch, 2)
+        self.assertAlmostEqual(es.best_loss, 0.4995)
 
     @unittest.skipUnless(TORCH_AVAILABLE, "PyTorch not installed locally (executes in Google Colab)")
     def test_train_and_validate_one_epoch(self):
