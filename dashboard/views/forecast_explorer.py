@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components.data_loader import MODEL_DISPLAY_NAMES, DashboardDataset
+from components.styles import ACTUAL_COLOR_DARK, MODEL_COLORS, style_plotly_dark
 
 MODEL_KEYS = ("GARCH", "HV30", "GRU", "LSTM", "TRANSFORMER", "HV5")
 
@@ -63,46 +64,12 @@ def compute_forecast_metrics(
     }
 
 
-def _apply_plotly_terminal_theme(fig: go.Figure, yaxis_title: str, height: int = 380) -> go.Figure:
-    """Apply transparent, theme-adaptive institutional styling to a Plotly figure."""
-    fig.update_layout(
-        height=height,
-        margin=dict(l=12, r=12, t=28, b=16),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        hovermode="x unified",
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="left",
-            x=0,
-            font=dict(size=12),
-        ),
-        xaxis=dict(
-            title="Date",
-            showgrid=True,
-            gridcolor="rgba(128,128,128,0.18)",
-            zeroline=False,
-        ),
-        yaxis=dict(
-            title=yaxis_title,
-            showgrid=True,
-            gridcolor="rgba(128,128,128,0.18)",
-            zeroline=True,
-            zerolinecolor="rgba(128,128,128,0.35)",
-            tickformat=".4f",
-        ),
-    )
-    return fig
-
-
 def render(dataset: DashboardDataset) -> None:
-    """Render the interactive Forecast Explorer page."""
+    """Render the redesigned Forecast Explorer page."""
     st.markdown(
         """
         <div class="terminal-header">
-            <div class="terminal-kicker">Forecast Explorer &middot; Out-of-Sample Series</div>
+            <div class="terminal-kicker">Forecast Explorer &middot; Out-of-Sample Time Series</div>
             <h1 class="terminal-title">Forecast Explorer</h1>
             <p class="terminal-subtitle">
                 Interactive examination of out-of-sample five-day realized volatility forecasts
@@ -118,7 +85,6 @@ def render(dataset: DashboardDataset) -> None:
         st.error("No prediction datasets are available.")
         return
 
-    # --- Controls ---
     c1, c2, c3, c4 = st.columns([1.2, 1.2, 1.6, 1.2])
     with c1:
         selected_ticker = st.selectbox("Security", options=tickers, index=0)
@@ -158,7 +124,6 @@ def render(dataset: DashboardDataset) -> None:
 
     show_markers = st.checkbox("Show point markers on primary chart", value=False)
 
-    # Parse date range safely
     if isinstance(date_selection, tuple) and len(date_selection) == 2:
         start_date, end_date = date_selection
     elif isinstance(date_selection, tuple) and len(date_selection) == 1:
@@ -181,7 +146,6 @@ def render(dataset: DashboardDataset) -> None:
     filtered["Residual"] = filtered[pred_col] - filtered["Target_Actual_Vol_5d"]
     filtered["Abs_Error"] = filtered["Residual"].abs()
 
-    # --- Summary Metrics (filtered slice only, volatility scale) ---
     metrics = compute_forecast_metrics(filtered["Target_Actual_Vol_5d"], filtered[pred_col])
     corr_display = f"{metrics['correlation']:.4f}" if metrics["correlation"] is not None else "N/A"
 
@@ -223,9 +187,10 @@ def render(dataset: DashboardDataset) -> None:
         unsafe_allow_html=True,
     )
 
-    # --- Primary Chart: Actual vs Predicted Volatility ---
+    # Primary chart on dark panel with centralized MODEL_COLORS
     st.markdown("## Actual vs Predicted 5-Day Realized Volatility")
     mode_str = "lines+markers" if show_markers else "lines"
+    primary_color = MODEL_COLORS.get(selected_model, "#2FA4B8")
 
     fig_main = go.Figure()
     fig_main.add_trace(
@@ -234,7 +199,7 @@ def render(dataset: DashboardDataset) -> None:
             y=filtered["Target_Actual_Vol_5d"],
             mode=mode_str,
             name="Actual Volatility",
-            line=dict(color="#5A6B7C", width=1.6),
+            line=dict(color=ACTUAL_COLOR_DARK, width=1.6),
             marker=dict(size=4),
             hovertemplate="Actual: %{y:.5f}<extra></extra>",
         )
@@ -245,7 +210,7 @@ def render(dataset: DashboardDataset) -> None:
             y=filtered[pred_col],
             mode=mode_str,
             name=f"{_model_label(selected_model)} Forecast",
-            line=dict(color="#1D7A8A", width=2.0),
+            line=dict(color=primary_color, width=2.1),
             marker=dict(size=4),
             hovertemplate=f"{_model_label(selected_model)}: %{{y:.5f}}<extra></extra>",
         )
@@ -259,15 +224,23 @@ def render(dataset: DashboardDataset) -> None:
                 y=filtered[overlay_col],
                 mode="lines",
                 name=f"{_model_label(overlay_model)} Forecast",
-                line=dict(color="#B4652A", width=1.4, dash="dot"),
+                line=dict(color=MODEL_COLORS.get(overlay_model, "#E08A3C"), width=1.5, dash="dot"),
                 hovertemplate=f"{_model_label(overlay_model)}: %{{y:.5f}}<extra></extra>",
             )
         )
 
-    _apply_plotly_terminal_theme(fig_main, yaxis_title="5-Day Volatility (decimal)", height=410)
+    style_plotly_dark(
+        fig_main,
+        yaxis_title="5-Day Volatility (decimal)",
+        xaxis_title="Date",
+        height=410,
+        title=f"{selected_ticker} — Actual vs {_model_label(selected_model)}",
+    )
+    fig_main.update_layout(hovermode="x unified")
+    fig_main.update_yaxes(tickformat=".4f")
     st.plotly_chart(fig_main, use_container_width=True)
 
-    # --- Forecast Error Analysis ---
+    # Forecast Error Analysis
     st.markdown("## Forecast Error Analysis")
     st.caption(
         f"Convention: Residual = Predicted Volatility − Actual Volatility "
@@ -279,9 +252,8 @@ def render(dataset: DashboardDataset) -> None:
     err_col1, err_col2 = st.columns([1.35, 1.0])
 
     with err_col1:
-        res_colors = np.where(filtered["Residual"] >= 0, "#3D8B6E", "#B54A4A")
-        fig_res = go.Figure()
-        fig_res.add_trace(
+        res_colors = np.where(filtered["Residual"] >= 0, "#4E9A74", "#C45B5B")
+        fig_res = go.Figure(
             go.Bar(
                 x=filtered["Date"],
                 y=filtered["Residual"],
@@ -290,33 +262,40 @@ def render(dataset: DashboardDataset) -> None:
                 hovertemplate="Date: %{x|%Y-%m-%d}<br>Residual: %{y:+.5f}<extra></extra>",
             )
         )
-        _apply_plotly_terminal_theme(fig_res, yaxis_title="Residual (Pred − Actual)", height=310)
-        fig_res.update_layout(showlegend=False, title=dict(text="Residuals Over Time", font=dict(size=13)))
+        style_plotly_dark(
+            fig_res,
+            yaxis_title="Residual (Pred − Actual)",
+            xaxis_title="Date",
+            height=310,
+            title="Residuals Over Time",
+        )
+        fig_res.update_layout(showlegend=False, hovermode="x unified")
+        fig_res.update_yaxes(tickformat=".4f")
         st.plotly_chart(fig_res, use_container_width=True)
 
     with err_col2:
-        fig_hist = go.Figure()
-        fig_hist.add_trace(
+        fig_hist = go.Figure(
             go.Histogram(
                 x=filtered["Residual"],
                 nbinsx=min(30, max(8, len(filtered) // 10)),
                 name="Residual Count",
-                marker_color="#1D7A8A",
-                opacity=0.82,
+                marker_color=primary_color,
+                opacity=0.85,
                 hovertemplate="Residual bin: %{x:.5f}<br>Count: %{y}<extra></extra>",
             )
         )
-        fig_hist.add_vline(x=0.0, line_dash="dash", line_color="rgba(128,128,128,0.65)", line_width=1.2)
-        _apply_plotly_terminal_theme(fig_hist, yaxis_title="Observations", height=310)
-        fig_hist.update_layout(
-            showlegend=False,
-            hovermode="closest",
+        fig_hist.add_vline(x=0.0, line_dash="dash", line_color="rgba(226,232,240,0.65)", line_width=1.2)
+        style_plotly_dark(
+            fig_hist,
+            yaxis_title="Observations",
             xaxis_title="Residual (Pred − Actual)",
-            title=dict(text="Residual Distribution", font=dict(size=13)),
+            height=310,
+            title="Residual Distribution",
         )
+        fig_hist.update_layout(showlegend=False, hovermode="closest")
         st.plotly_chart(fig_hist, use_container_width=True)
 
-    # --- Observation-Level Data & CSV Export ---
+    # Observation-Level Data & CSV Export
     with st.expander("Observation-Level Data", expanded=False):
         table_df = pd.DataFrame(
             {

@@ -149,3 +149,19 @@ def render(dataset: DashboardDataset) -> None:
           configs before atomic `os.replace()` promotion with best-effort rollback.
         """
     )
+
+    st.markdown("## 9. Experimental Limitations")
+    st.markdown(
+        """
+        - **Limited universe:** Evaluation covers five large-cap NSE equities; results may not generalize
+          to mid-cap, small-cap, or non-Indian markets with different liquidity and microstructure profiles.
+        - **Single forecast horizon:** Models target 5-day forward realized volatility exclusively; relative
+          rankings may differ at 1-day, 10-day, or 22-day horizons.
+        - **Overlapping targets:** Consecutive 5-day forward windows share up to four daily returns,
+          introducing expected short-lag serial correlation in residuals and evaluation errors.
+        - **Regime sensitivity:** Neural models trained on historical volatility regimes may smooth or
+          under-predict abrupt tail-risk spikes during out-of-sample structural shifts.
+        - **No online retraining:** Test-set predictions are generated strictly out-of-sample from fixed
+          validation-selected checkpoints without rolling parameter updates.
+        """
+    )

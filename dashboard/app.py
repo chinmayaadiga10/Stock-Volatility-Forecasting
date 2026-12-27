@@ -53,9 +53,17 @@ def main() -> None:
     coverage = get_coverage_summary(dataset)
 
     with st.sidebar:
-        st.markdown("### Research Terminal")
-        st.caption("NSE Equity Volatility Forecasting")
-        st.divider()
+        st.markdown(
+            """
+            <div class="sidebar-brand">
+                <div class="sidebar-kicker">Volatility Research</div>
+                <div class="sidebar-title">Quant Research Workstation</div>
+                <div class="sidebar-sub">NSE Equity Forecasting</div>
+            </div>
+            <div class="sidebar-nav-label">Sections</div>
+            """,
+            unsafe_allow_html=True,
+        )
 
         selected_page = st.radio(
             "Navigation",
@@ -64,11 +72,15 @@ def main() -> None:
             label_visibility="collapsed",
         )
 
-        st.divider()
-        st.caption(
-            f"Test Window: {coverage['start_date']} to {coverage['end_date']}\n\n"
-            f"Coverage: {coverage['num_stocks']} securities | {coverage['num_models']} models\n\n"
-            f"Observations: {coverage['total_observations']:,} stock-days"
+        st.markdown(
+            f"""
+            <div class="sidebar-meta">
+                <div><strong>Test Window</strong><br/>{coverage['start_date']} to {coverage['end_date']}</div>
+                <div style="margin-top:0.5rem;"><strong>Coverage</strong><br/>{coverage['num_stocks']} securities &middot; {coverage['num_models']} models</div>
+                <div style="margin-top:0.5rem;"><strong>Observations</strong><br/>{coverage['total_observations']:,} stock-days</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
     PAGES[selected_page](dataset)

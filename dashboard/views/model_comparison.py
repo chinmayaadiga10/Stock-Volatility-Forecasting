@@ -8,10 +8,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components.data_loader import MODEL_DISPLAY_NAMES, DashboardDataset
+from components.styles import MODEL_COLORS, style_plotly_dark
 
 DEEP_LEARNING_MODELS = ("GRU", "LSTM", "TRANSFORMER")
 
-# (column_name, display_label, scale, direction, fmt, description)
 METRIC_SPECS: Dict[str, Tuple[str, str, str, str, str]] = {
     "QLIKE": (
         "QLIKE",
@@ -99,17 +99,13 @@ def rank_models(df: pd.DataFrame, metric_col: str, direction: str) -> pd.Series:
     """Compute metric-specific ranks (1 = best) respecting direction and ties (average rank)."""
     vals = pd.to_numeric(df[metric_col], errors="coerce")
     if direction == "lower":
-        score = vals
-        ascending = True
+        score, ascending = vals, True
     elif direction == "higher":
-        score = vals
-        ascending = False
+        score, ascending = vals, False
     elif direction == "zero":
-        score = vals.abs()
-        ascending = True
+        score, ascending = vals.abs(), True
     elif direction == "one":
-        score = (vals - 1.0).abs()
-        ascending = True
+        score, ascending = (vals - 1.0).abs(), True
     else:
         raise ValueError(f"Unsupported ranking direction: {direction}")
     return score.rank(ascending=ascending, method="average", na_option="keep")
@@ -133,34 +129,8 @@ def _build_by_stock_table(dataset: DashboardDataset) -> pd.DataFrame:
     ).copy()
 
 
-def _apply_plotly_style(fig: go.Figure, height: int = 340, yaxis_title: str = "") -> go.Figure:
-    fig.update_layout(
-        height=height,
-        margin=dict(l=12, r=12, t=34, b=16),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        xaxis=dict(showgrid=False, zeroline=False),
-        yaxis=dict(
-            title=yaxis_title,
-            showgrid=True,
-            gridcolor="rgba(128,128,128,0.18)",
-            zeroline=True,
-            zerolinecolor="rgba(128,128,128,0.35)",
-        ),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="left",
-            x=0,
-            font=dict(size=12),
-        ),
-    )
-    return fig
-
-
 def render(dataset: DashboardDataset) -> None:
-    """Render the Model Comparison page using validated evaluation CSVs."""
+    """Render the redesigned Model Comparison page using validated evaluation CSVs."""
     st.markdown(
         """
         <div class="terminal-header">
@@ -179,7 +149,6 @@ def render(dataset: DashboardDataset) -> None:
     stock_df = _build_by_stock_table(dataset)
     tickers = sorted(stock_df["Ticker"].unique().tolist())
 
-    # --- Controls ---
     c1, c2 = st.columns([1.2, 1.4])
     with c1:
         scope = st.selectbox(
@@ -248,63 +217,77 @@ def render(dataset: DashboardDataset) -> None:
         },
     )
 
-    # --- Primary Metric Bar Chart & QLIKE Comparison ---
-    st.markdown("## Performance Visualizations")
-    chart_col1, chart_col2 = st.columns(2)
+    # --- Independently Scaled QLIKE & Normalized QLIKE Charts ---
+    st.markdown("## Variance-Scale Loss Comparison (Independently Scaled)")
+    q_col1, q_col2 = st.columns(2)
 
-    with chart_col1:
-        bar_df = active_sorted.copy()
-        bar_colors = [
-            "#1D7A8A" if m in DEEP_LEARNING_MODELS else "#5A6B7C" for m in bar_df["Model"]
-        ]
-        fig_bar = go.Figure(
-            go.Bar(
-                x=bar_df["Model"].map(_model_label),
-                y=bar_df[selected_metric],
-                marker_color=bar_colors,
-                text=[f"{v:{fmt}}" if pd.notna(v) else "N/A" for v in bar_df[selected_metric]],
-                textposition="outside",
-                hovertemplate="%{x}<br>" + f"{label}: %{{y:{fmt}}}<extra></extra>",
-            )
-        )
-        _apply_plotly_style(fig_bar, height=340, yaxis_title=label)
-        fig_bar.update_layout(
-            showlegend=False,
-            title=dict(
-                text=f"{label} — {'Aggregate' if is_aggregate else scope} (Teal: DL, Slate: Baseline)",
-                font=dict(size=12),
-            ),
-        )
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with chart_col2:
+    with q_col1:
         qlike_df = _sort_for_metric(active_df, "QLIKE", "lower")
-        fig_q = go.Figure()
-        fig_q.add_trace(
+        fig_q = go.Figure(
             go.Bar(
                 x=qlike_df["Model"].map(_model_label),
                 y=qlike_df["QLIKE"],
-                name="QLIKE (more negative = better)",
-                marker_color="#465C70",
+                marker_color=[MODEL_COLORS.get(m, "#6B9EC2") for m in qlike_df["Model"]],
+                text=[f"{v:.4f}" for v in qlike_df["QLIKE"]],
+                textposition="outside",
+                textfont=dict(size=11),
                 hovertemplate="%{x}<br>QLIKE: %{y:.4f}<extra></extra>",
             )
         )
-        if "Normalized_QLIKE" in qlike_df.columns:
-            fig_q.add_trace(
+        style_plotly_dark(
+            fig_q,
+            yaxis_title="QLIKE (Variance Scale)",
+            height=330,
+            title=f"{'Aggregate' if is_aggregate else scope} QLIKE (More Negative = Better)",
+        )
+        fig_q.update_layout(showlegend=False, xaxis=dict(showgrid=False))
+        st.plotly_chart(fig_q, use_container_width=True)
+
+    with q_col2:
+        if "Normalized_QLIKE" in active_df.columns:
+            norm_df = _sort_for_metric(active_df, "Normalized_QLIKE", "lower")
+            fig_nq = go.Figure(
                 go.Bar(
-                    x=qlike_df["Model"].map(_model_label),
-                    y=qlike_df["Normalized_QLIKE"],
-                    name="Norm. QLIKE (lower = better)",
-                    marker_color="#1D7A8A",
+                    x=norm_df["Model"].map(_model_label),
+                    y=norm_df["Normalized_QLIKE"],
+                    marker_color=[MODEL_COLORS.get(m, "#6B9EC2") for m in norm_df["Model"]],
+                    text=[f"{v:.4f}" for v in norm_df["Normalized_QLIKE"]],
+                    textposition="outside",
+                    textfont=dict(size=11),
                     hovertemplate="%{x}<br>Norm. QLIKE: %{y:.4f}<extra></extra>",
                 )
             )
-        _apply_plotly_style(fig_q, height=340, yaxis_title="Loss (Variance Scale)")
-        fig_q.update_layout(
-            barmode="group",
-            title=dict(text="QLIKE & Normalized QLIKE Comparison", font=dict(size=12)),
+            style_plotly_dark(
+                fig_nq,
+                yaxis_title="Normalized QLIKE",
+                height=330,
+                title=f"{'Aggregate' if is_aggregate else scope} Normalized QLIKE (Lower = Better)",
+            )
+            fig_nq.update_layout(showlegend=False, xaxis=dict(showgrid=False))
+            st.plotly_chart(fig_nq, use_container_width=True)
+
+    # --- Selected Primary Metric Chart ---
+    st.markdown(f"## Selected Metric: {label}")
+    bar_df = active_sorted.copy()
+    fig_bar = go.Figure(
+        go.Bar(
+            x=bar_df["Model"].map(_model_label),
+            y=bar_df[selected_metric],
+            marker_color=[MODEL_COLORS.get(m, "#6B9EC2") for m in bar_df["Model"]],
+            text=[f"{v:{fmt}}" if pd.notna(v) else "N/A" for v in bar_df[selected_metric]],
+            textposition="outside",
+            textfont=dict(size=11),
+            hovertemplate="%{x}<br>" + f"{label}: %{{y:{fmt}}}<extra></extra>",
         )
-        st.plotly_chart(fig_q, use_container_width=True)
+    )
+    style_plotly_dark(
+        fig_bar,
+        yaxis_title=label,
+        height=320,
+        title=f"{label} — {'Aggregate' if is_aggregate else scope} ({_direction_label(direction)})",
+    )
+    fig_bar.update_layout(showlegend=False, xaxis=dict(showgrid=False))
+    st.plotly_chart(fig_bar, use_container_width=True)
 
     # --- Cross-Security Heatmap ---
     st.markdown("## Cross-Security Performance Heatmap")
@@ -316,19 +299,14 @@ def render(dataset: DashboardDataset) -> None:
     model_order = _sort_for_metric(agg_df, selected_metric, direction)["Model"].tolist()
     pivot_df = pivot_df.reindex([m for m in model_order if m in pivot_df.index])
 
-    # Choose colorscale orientation so better values appear in darker teal
     if direction == "lower":
-        colorscale = "Teal_r"
-        z_vals = pivot_df.to_numpy(dtype=float)
+        colorscale, z_vals = "Teal_r", pivot_df.to_numpy(dtype=float)
     elif direction == "higher":
-        colorscale = "Teal"
-        z_vals = pivot_df.to_numpy(dtype=float)
+        colorscale, z_vals = "Teal", pivot_df.to_numpy(dtype=float)
     elif direction == "zero":
-        colorscale = "Teal_r"
-        z_vals = np.abs(pivot_df.to_numpy(dtype=float))
+        colorscale, z_vals = "Teal_r", np.abs(pivot_df.to_numpy(dtype=float))
     else:
-        colorscale = "Teal_r"
-        z_vals = np.abs(pivot_df.to_numpy(dtype=float) - 1.0)
+        colorscale, z_vals = "Teal_r", np.abs(pivot_df.to_numpy(dtype=float) - 1.0)
 
     text_vals = [
         [f"{val:{fmt}}" if pd.notna(val) else "N/A" for val in row]
@@ -346,21 +324,15 @@ def render(dataset: DashboardDataset) -> None:
             hovertemplate="Model: %{y}<br>Security: %{x}<br>Value: %{text}<extra></extra>",
         )
     )
-    fig_hm.update_layout(
-        height=320,
-        margin=dict(l=12, r=12, t=20, b=16),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        yaxis=dict(autorange="reversed"),
-    )
+    style_plotly_dark(fig_hm, height=320)
+    fig_hm.update_layout(yaxis=dict(autorange="reversed", showgrid=False), xaxis=dict(showgrid=False))
     st.plotly_chart(fig_hm, use_container_width=True)
 
     # --- Metric-Specific Rankings Summary ---
     st.markdown("## Metric-Specific Rankings (Aggregate)")
     st.caption(
-        "Rank 1 denotes the best value for each metric individually. Ties receive average ranks "
-        "(e.g., two models tied for 3rd/4th both receive 3.5). Bias is ranked by |Bias| closeness to 0; "
-        "Variability Ratio is ranked by |VR − 1.0| closeness to 1.0. No single universal winner is assigned."
+        "Rank 1 denotes the best value for each metric individually. Ties receive average ranks. "
+        "Bias is ranked by |Bias| closeness to 0; Variability Ratio is ranked by |VR − 1.0| closeness to 1.0."
     )
     rank_table = pd.DataFrame({"Model": agg_df["Model"].map(_model_label)})
     for m_key in ("QLIKE", "Normalized_QLIKE", "Vol_MAE", "Vol_RMSE", "Correlation", "Bias", "Variability_Ratio"):
@@ -371,7 +343,7 @@ def render(dataset: DashboardDataset) -> None:
     rank_table = rank_table.sort_values("QLIKE").reset_index(drop=True)
     st.dataframe(rank_table, hide_index=True, use_container_width=True)
 
-    # --- Research Interpretation (Derived Strictly from CSVs) ---
+    # --- Research Interpretation ---
     st.markdown("## Key Comparative Findings")
     best_qlike = _sort_for_metric(agg_df, "QLIKE", "lower").iloc[0]
     best_vol_mae = _sort_for_metric(agg_df, "Vol_MAE", "lower").iloc[0]
