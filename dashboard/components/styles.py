@@ -82,7 +82,16 @@ ACTUAL_COLOR_LIGHT = "#0F2233"
 
 
 def is_dark_theme() -> bool:
-    """Detect whether Streamlit's active theme is dark."""
+    """Return True if dark mode is active.
+
+    Respects explicit in-app toggle (st.session_state['theme_override']) first,
+    and otherwise falls back to Streamlit's native/system theme preference.
+    """
+    override = st.session_state.get("theme_override")
+    if override == "dark":
+        return True
+    if override == "light":
+        return False
     try:
         theme = getattr(st.context, "theme", None)
         if theme is not None and getattr(theme, "type", None) == "dark":
@@ -90,6 +99,11 @@ def is_dark_theme() -> bool:
     except Exception:
         pass
     return False
+
+
+def toggle_theme() -> None:
+    """Toggle the active session theme between Light and Dark modes."""
+    st.session_state["theme_override"] = "light" if is_dark_theme() else "dark"
 
 
 _LIGHT_VARS = """

@@ -19,7 +19,7 @@ from components.data_loader import (
     get_coverage_summary,
     load_dashboard_data,
 )
-from components.styles import apply_terminal_styles
+from components.styles import apply_terminal_styles, is_dark_theme, toggle_theme
 from views import diagnostics, forecast_explorer, methodology, model_comparison, overview
 
 PAGES = {
@@ -82,6 +82,19 @@ def main() -> None:
             """,
             unsafe_allow_html=True,
         )
+
+    # Compact top-right in-app theme toggle (visible across all five pages)
+    dark_active = is_dark_theme()
+    _, toggle_col = st.columns([0.92, 0.08])
+    with toggle_col:
+        if st.button(
+            "☀️" if dark_active else "🌙",
+            key="in_app_theme_toggle",
+            help="Switch to Light mode" if dark_active else "Switch to Dark mode",
+            use_container_width=True,
+        ):
+            toggle_theme()
+            st.rerun()
 
     PAGES[selected_page](dataset)
 
